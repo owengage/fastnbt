@@ -1373,12 +1373,17 @@ fn byte_array_zero_copy() {
 
     let payload = Builder::new()
         .start_compound("object")
-        .byte_array("data", &[1, 2, 3, 4, 5])
+        .byte_array("data", &[0, 1, 127, -128, -1])
         .end_compound()
         .build();
 
-    let v: V = from_bytes(payload.as_slice()).unwrap();
-    assert!(v.data.iter().eq([1, 2, 3, 4, 5]));
+    let bytes = {
+        let v: V = from_bytes(payload.as_slice()).unwrap();
+        assert!(v.data.iter().eq([0, 1, 127, -128, -1]));
+        v.data.as_bytes()
+    };
+    assert_eq!(bytes, &[0, 1, 127, 128, 255]);
+    assert!(payload.as_ptr_range().contains(&bytes.as_ptr()));
 }
 
 #[test]
