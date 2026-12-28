@@ -57,6 +57,13 @@ pub struct ByteArray<'a> {
 }
 
 impl<'a> ByteArray<'a> {
+    /// Borrow the raw bytes without copying them. The slice has the
+    /// lifetime of the input and preserves the bit pattern of each signed
+    /// NBT byte. For signed values, use [`Self::iter`].
+    pub fn as_bytes(&self) -> &'a [u8] {
+        self.data
+    }
+
     /// Create an iterator over the bytes.
     pub fn iter(&self) -> ByteIter<'a> {
         ByteIter(*self)
