@@ -56,6 +56,18 @@ impl<'de, T: FromArrayBytes> Deserialize<'de> for Array<T> {
             {
                 Ok(Array(T::from_array(v)))
             }
+
+            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+            where
+                A: serde::de::SeqAccess<'de>,
+            {
+                // Cap the preallocation, the size hint is untrusted.
+                let mut bytes = Vec::with_capacity(seq.size_hint().unwrap_or(0).min(4096));
+                while let Some(b) = seq.next_element::<u8>()? {
+                    bytes.push(b);
+                }
+                Ok(Array(T::from_array(&bytes)))
+            }
         }
         deserializer.deserialize_bytes(BytesVisitor(PhantomData))
     }

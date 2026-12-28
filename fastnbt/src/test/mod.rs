@@ -12,6 +12,7 @@ mod value;
 
 pub mod builder;
 mod fuzz;
+mod json;
 mod macros;
 mod minecraft_chunk;
 mod resources;
