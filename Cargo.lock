@@ -388,7 +388,7 @@ dependencies = [
  "bit_field",
  "byteorder",
  "criterion",
- "fastnbt 2.7.0",
+ "fastnbt 2.7.1",
  "flate2",
  "image",
  "log",
@@ -414,7 +414,7 @@ dependencies = [
 
 [[package]]
 name = "fastnbt"
-version = "2.7.0"
+version = "2.7.1"
 dependencies = [
  "arbitrary",
  "byteorder",
@@ -432,7 +432,7 @@ dependencies = [
  "clap",
  "env_logger",
  "fastanvil",
- "fastnbt 2.7.0",
+ "fastnbt 2.7.1",
  "fastsnbt",
  "flate2",
  "image",
