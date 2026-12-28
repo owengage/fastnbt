@@ -13,10 +13,20 @@ pub(crate) trait WriteNbt: Write {
     }
 
     fn write_size_prefixed_str(&mut self, key: &str) -> Result<()> {
-        let key = cesu8::to_java_cesu8(key);
-        let len_bytes = key.len() as u16;
-        self.write_u16::<BigEndian>(len_bytes)?;
-        self.write_all(&key)?;
+        self.write_size_prefixed_bytes(&cesu8::to_java_cesu8(key))
+    }
+
+    /// Write an already encoded (Java CESU-8) string with its length prefix.
+    ///
+    /// Errors if the length does not fit the u16 prefix. Truncating the length
+    /// would cause the rest of the string to be read back as NBT structure.
+    fn write_size_prefixed_bytes(&mut self, bytes: &[u8]) -> Result<()> {
+        let len: u16 = bytes
+            .len()
+            .try_into()
+            .map_err(|_| Error::string_too_long(bytes.len()))?;
+        self.write_u16::<BigEndian>(len)?;
+        self.write_all(bytes)?;
         Ok(())
     }
 

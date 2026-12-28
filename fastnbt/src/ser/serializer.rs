@@ -153,8 +153,7 @@ fn write_header(writer: &mut impl Write, header: DelayedHeader, actual_tag: Tag)
         }
         DelayedHeader::MapEntry { ref outer_name } => {
             writer.write_tag(actual_tag)?;
-            writer.write_u16::<BigEndian>(outer_name.len() as u16)?;
-            writer.write_all(outer_name)?;
+            writer.write_size_prefixed_bytes(outer_name)?;
         }
         DelayedHeader::List { len } => {
             writer.write_tag(actual_tag)?;

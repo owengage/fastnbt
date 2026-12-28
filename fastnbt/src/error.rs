@@ -66,6 +66,14 @@ impl Error {
         Error("expected NBT Array: use ByteArray, IntArray or LongArray types".into())
     }
 
+    pub(crate) fn string_too_long(len: usize) -> Error {
+        Error(format!(
+            "string too long: {} encoded bytes, max is {}",
+            len,
+            u16::MAX
+        ))
+    }
+
     pub(crate) fn bespoke(msg: String) -> Error {
         Error(msg)
     }
