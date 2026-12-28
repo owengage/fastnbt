@@ -3,9 +3,11 @@ name = "fastnbt"
 description = "Serde deserializer for Minecraft's NBT format"
 repository = "https://github.com/owengage/fastnbt"
 readme = "README.md"
-version = "2.6.2"
+version = "2.7.0"
 authors = ["Owen Gage <owengage@gmail.com>"]
 edition = "2021"
+# Not a promise
+rust-version = "1.88"
 license = "MIT OR Apache-2.0"
 keywords = ["minecraft", "nbt", "serde"]
 categories = ["parser-implementations"]

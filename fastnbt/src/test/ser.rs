@@ -1105,3 +1105,59 @@ fn a_value_needs_a_key_and_the_last_key_names_it() {
         to_bytes(&KeyTwice).unwrap()
     );
 }
+
+const MAX_STR_LEN: usize = u16::MAX as usize;
+
+#[test]
+fn string_value_length_limit() {
+    let v = Single {
+        val: "a".repeat(MAX_STR_LEN),
+    };
+    let bs = to_bytes(&v).unwrap();
+    assert_eq!(from_bytes::<Single<String>>(&bs).unwrap(), v);
+
+    let too_long = "a".repeat(MAX_STR_LEN + 1);
+    assert!(to_bytes(&Single {
+        val: too_long.clone()
+    })
+    .is_err());
+
+    let value = Value::Compound(HashMap::from([("val".into(), Value::String(too_long))]));
+    assert!(to_bytes(&value).is_err());
+}
+
+#[test]
+fn compound_key_length_limit() {
+    let v = HashMap::from([("a".repeat(MAX_STR_LEN), 1i8)]);
+    let bs = to_bytes(&v).unwrap();
+    assert_eq!(from_bytes::<HashMap<String, i8>>(&bs).unwrap(), v);
+
+    let v = HashMap::from([("a".repeat(MAX_STR_LEN + 1), 1i8)]);
+    assert!(to_bytes(&v).is_err());
+}
+
+#[test]
+fn root_name_length_limit() {
+    let v = Single { val: 1i8 };
+    let opts = |len| SerOpts::new().root_name("a".repeat(len));
+    assert!(to_bytes_with_opts(&v, opts(MAX_STR_LEN)).is_ok());
+    assert!(to_bytes_with_opts(&v, opts(MAX_STR_LEN + 1)).is_err());
+}
+
+#[test]
+fn string_length_limit_applies_to_encoded_length() {
+    // A nul is 1 byte on input but 2 when encoded, and characters outside the
+    // BMP go from 4 to 6. So legal input can be too long to write back out.
+    for s in ["\0".repeat(40_000), "😈".repeat(11_000)] {
+        assert!(s.len() <= MAX_STR_LEN);
+
+        let mut input = b"\x0a\x00\x00\x08\x00\x03val".to_vec();
+        input.extend_from_slice(&(s.len() as u16).to_be_bytes());
+        input.extend_from_slice(s.as_bytes());
+        input.push(0);
+
+        let v: Value = from_bytes(&input).unwrap();
+        assert!(to_bytes(&v).is_err());
+        assert!(to_bytes(&HashMap::from([(s, 1i8)])).is_err());
+    }
+}
