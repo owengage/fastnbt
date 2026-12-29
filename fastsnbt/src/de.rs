@@ -42,10 +42,15 @@ pub struct Deserializer<'de> {
 impl<'a, 'de: 'a> Deserializer<'de> {
     #[allow(clippy::should_implement_trait)]
     pub fn from_str(input: &'de str) -> Self {
-        Self { input, pos: 0 }
+        let mut de = Self { input, pos: 0 };
+        de.advance(input);
+        de
     }
 
     pub(crate) fn advance(&mut self, new_input: &'de str) {
+        // Skip whitespace only between tokens. Keep borrowing the original
+        // input and include skipped bytes in error positions.
+        let new_input = new_input.trim_ascii_start();
         self.pos += self.input.len() - new_input.len();
         self.input = new_input;
     }
