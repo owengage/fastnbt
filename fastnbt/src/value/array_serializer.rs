@@ -5,15 +5,16 @@ use crate::{error::Error, ByteArray, IntArray, LongArray, Tag, Value};
 
 /// ArraySerializer is for serializing the NBT Arrays ie ByteArray, IntArray and
 /// LongArray.
-pub struct ArraySerializer {
-    pub tag: Tag,
+pub enum ArraySerializer {
+    Native(Tag),
+    BigEndian(Tag),
 }
 
 impl serde::Serializer for ArraySerializer {
     type Ok = Value;
     type Error = Error;
-    type SerializeSeq = Impossible<Self::Ok, Self::Error>;
-    type SerializeTuple = Impossible<Self::Ok, Self::Error>;
+    type SerializeSeq = super::ser::SerializeVec;
+    type SerializeTuple = super::ser::SerializeVec;
     type SerializeTupleStruct = Impossible<Self::Ok, Self::Error>;
     type SerializeTupleVariant = Impossible<Self::Ok, Self::Error>;
     type SerializeMap = Impossible<Self::Ok, Self::Error>;
@@ -73,14 +74,18 @@ impl serde::Serializer for ArraySerializer {
     }
 
     fn serialize_bytes(self, v: &[u8]) -> Result<Self::Ok, Self::Error> {
-        match self.tag {
-            Tag::ByteArray => Ok(Value::ByteArray(ByteArray::from_bytes(v))),
-            Tag::IntArray => Ok(Value::IntArray(IntArray::new(
+        match self {
+            Self::Native(Tag::ByteArray) | Self::BigEndian(Tag::ByteArray) => {
+                Ok(Value::ByteArray(ByteArray::from_bytes(v)))
+            }
+            Self::BigEndian(Tag::IntArray) => Ok(Value::IntArray(IntArray::from_bytes(v))),
+            Self::BigEndian(Tag::LongArray) => Ok(Value::LongArray(LongArray::from_bytes(v))),
+            Self::Native(Tag::IntArray) => Ok(Value::IntArray(IntArray::new(
                 v.chunks_exact(4)
                     .map(|mut bs| bs.read_i32::<NativeEndian>())
                     .collect::<std::io::Result<Vec<i32>>>()?,
             ))),
-            Tag::LongArray => Ok(Value::LongArray(LongArray::new(
+            Self::Native(Tag::LongArray) => Ok(Value::LongArray(LongArray::new(
                 v.chunks_exact(8)
                     .map(|mut bs| bs.read_i64::<NativeEndian>())
                     .collect::<std::io::Result<Vec<i64>>>()?,
@@ -93,11 +98,11 @@ impl serde::Serializer for ArraySerializer {
         unimplemented!()
     }
 
-    fn serialize_some<T>(self, _value: &T) -> Result<Self::Ok, Self::Error>
+    fn serialize_some<T>(self, value: &T) -> Result<Self::Ok, Self::Error>
     where
         T: ?Sized + serde::Serialize,
     {
-        unimplemented!()
+        value.serialize(self)
     }
 
     fn serialize_unit(self) -> Result<Self::Ok, Self::Error> {
@@ -120,12 +125,12 @@ impl serde::Serializer for ArraySerializer {
     fn serialize_newtype_struct<T>(
         self,
         _name: &'static str,
-        _value: &T,
+        value: &T,
     ) -> Result<Self::Ok, Self::Error>
     where
         T: ?Sized + serde::Serialize,
     {
-        unimplemented!()
+        value.serialize(self)
     }
 
     fn serialize_newtype_variant<T>(
@@ -141,12 +146,12 @@ impl serde::Serializer for ArraySerializer {
         unimplemented!()
     }
 
-    fn serialize_seq(self, _len: Option<usize>) -> Result<Self::SerializeSeq, Self::Error> {
-        unimplemented!()
+    fn serialize_seq(self, len: Option<usize>) -> Result<Self::SerializeSeq, Self::Error> {
+        (&mut super::Serializer).serialize_seq(len)
     }
 
-    fn serialize_tuple(self, _len: usize) -> Result<Self::SerializeTuple, Self::Error> {
-        unimplemented!()
+    fn serialize_tuple(self, len: usize) -> Result<Self::SerializeTuple, Self::Error> {
+        (&mut super::Serializer).serialize_tuple(len)
     }
 
     fn serialize_tuple_struct(

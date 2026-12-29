@@ -216,13 +216,9 @@ impl serde::Serializer for &mut Serializer {
         T: ?Sized + Serialize,
     {
         match variant {
-            crate::BYTE_ARRAY_TOKEN => value.serialize(ArraySerializer {
-                tag: Tag::ByteArray,
-            }),
-            crate::INT_ARRAY_TOKEN => value.serialize(ArraySerializer { tag: Tag::IntArray }),
-            crate::LONG_ARRAY_TOKEN => value.serialize(ArraySerializer {
-                tag: Tag::LongArray,
-            }),
+            crate::BYTE_ARRAY_TOKEN => value.serialize(ArraySerializer::Native(Tag::ByteArray)),
+            crate::INT_ARRAY_TOKEN => value.serialize(ArraySerializer::Native(Tag::IntArray)),
+            crate::LONG_ARRAY_TOKEN => value.serialize(ArraySerializer::Native(Tag::LongArray)),
             _ => todo!("newtype variants that are not nbt arrays"),
         }
     }
@@ -270,11 +266,14 @@ impl serde::Serializer for &mut Serializer {
         Ok(SerializeMap {
             map: HashMap::new(),
             next_key: None,
+            single_field: false,
         })
     }
 
     fn serialize_struct(self, _name: &'static str, len: usize) -> Result<Self::SerializeStruct> {
-        self.serialize_map(Some(len))
+        let mut map = self.serialize_map(Some(len))?;
+        map.single_field = len == 1;
+        Ok(map)
     }
 
     fn serialize_struct_variant(
@@ -322,6 +321,7 @@ pub struct SerializeTupleVariant {
 pub struct SerializeMap {
     map: HashMap<String, Value>,
     next_key: Option<String>,
+    single_field: bool,
 }
 
 pub struct SerializeStructVariant {
@@ -633,10 +633,36 @@ impl serde::ser::SerializeStruct for SerializeMap {
     where
         T: ?Sized + Serialize,
     {
+        // Owned and borrowed arrays use a one-field wrapper containing
+        // big-endian bytes. Don't expand each byte into a separate Value.
+        if self.single_field {
+            let tag = match key {
+                BYTE_ARRAY_TOKEN => Some(Tag::ByteArray),
+                INT_ARRAY_TOKEN => Some(Tag::IntArray),
+                LONG_ARRAY_TOKEN => Some(Tag::LongArray),
+                _ => None,
+            };
+            if let Some(tag) = tag {
+                let item = value.serialize(ArraySerializer::BigEndian(tag))?;
+                self.map.insert(key.to_owned(), item);
+                return Ok(());
+            }
+        }
         serde::ser::SerializeMap::serialize_entry(self, key, value)
     }
 
     fn end(self) -> Result<Value> {
+        if self.single_field && self.map.len() == 1 {
+            let (key, val) = self.map.iter().next().unwrap();
+            if matches!(
+                (key.as_str(), val),
+                (BYTE_ARRAY_TOKEN, Value::ByteArray(_))
+                    | (INT_ARRAY_TOKEN, Value::IntArray(_))
+                    | (LONG_ARRAY_TOKEN, Value::LongArray(_))
+            ) {
+                return Ok(self.map.into_values().next().unwrap());
+            }
+        }
         serde::ser::SerializeMap::end(self)
     }
 }
