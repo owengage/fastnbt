@@ -120,3 +120,41 @@ fn test_option() {
     let none: StructWithOption = from_str("{}").unwrap();
     assert!(none.name.is_none());
 }
+
+#[test]
+fn whitespace_between_tokens() {
+    #[derive(Deserialize)]
+    struct Entry<'a> {
+        name: &'a str,
+        values: Vec<IntArray>,
+    }
+
+    let input = " \r\n{ name : ' a, b ',\n values : [ [I; 1, -2 ], [I; ] ] }\t";
+    let entry: Entry = from_str(input).unwrap();
+    assert_eq!(entry.name, " a, b ");
+    assert_eq!(
+        entry.values,
+        [IntArray::new(vec![1, -2]), IntArray::new(vec![])]
+    );
+    let list: Vec<i32> = from_str(" [ \n ] ").unwrap();
+    assert!(list.is_empty());
+    assert_eq!(from_str::<i32>(" 12 \n").unwrap(), 12);
+}
+
+#[test]
+fn whitespace_does_not_join_tokens() {
+    assert!(from_str::<Vec<i32>>("[1 2]").is_err());
+    assert!(from_str::<i32>("1 b").is_err());
+    assert!(from_str::<&str>("one two").is_err());
+    assert!(from_str::<Vec<i32>>("[1] \t [2]").is_err());
+}
+
+#[test]
+fn whitespace_counts_towards_error_position() {
+    let invalid = " [ 1, \t ? ]";
+    let error = from_str::<Vec<i32>>(invalid).unwrap_err();
+    assert_eq!(
+        error,
+        crate::error::Error::invalid_input(invalid.find('?').unwrap())
+    );
+}
