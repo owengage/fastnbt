@@ -150,6 +150,88 @@ fn nested() {
 }
 
 #[test]
+fn array_values_preserve_byte_order_and_signed_elements() {
+    use crate::borrow;
+
+    let bytes = [i8::MIN, -1, 0, i8::MAX];
+    let ints = [i32::MIN, -1, 0x01020304, i32::MAX];
+    let longs = [i64::MIN, -1, 0x0102030405060708, i64::MAX];
+    for (owned, borrowed) in [
+        (
+            Value::ByteArray(ByteArray::new(bytes.to_vec())),
+            to_value(borrow::ByteArray::new(&bytes)),
+        ),
+        (
+            Value::IntArray(IntArray::new(ints.to_vec())),
+            to_value(borrow::IntArray::new(&ints)),
+        ),
+        (
+            Value::LongArray(LongArray::new(longs.to_vec())),
+            to_value(borrow::LongArray::new(&longs)),
+        ),
+        (
+            Value::ByteArray(ByteArray::new(vec![])),
+            to_value(borrow::ByteArray::new(&[])),
+        ),
+        (
+            Value::IntArray(IntArray::new(vec![])),
+            to_value(borrow::IntArray::new(&[])),
+        ),
+        (
+            Value::LongArray(LongArray::new(vec![])),
+            to_value(borrow::LongArray::new(&[])),
+        ),
+    ] {
+        assert_eq!(borrowed.unwrap(), owned);
+        assert_eq!(to_value(&owned).unwrap(), owned);
+    }
+}
+
+#[test]
+fn plain_bytes_and_non_array_structs_stay_compounds_and_lists() {
+    #[derive(Serialize)]
+    struct Container<'a> {
+        __fastnbt_byte_array: &'a serde_bytes::Bytes,
+        other: i32,
+    }
+
+    let bytes = serde_bytes::Bytes::new(&[255, 2]);
+    let list = Value::List(vec![Value::Byte(-1), Value::Byte(2)]);
+    assert_eq!(to_value(bytes).unwrap(), list);
+    let mixed = Container {
+        __fastnbt_byte_array: bytes,
+        other: 42,
+    };
+    assert_eq!(
+        to_value(mixed).unwrap(),
+        Value::Compound(HashMap::from([
+            (crate::BYTE_ARRAY_TOKEN.to_owned(), list),
+            ("other".into(), Value::Int(42)),
+        ]))
+    );
+}
+
+#[test]
+fn array_marker_with_a_sequence_still_uses_the_list_conversion() {
+    #[derive(Serialize)]
+    struct Wrapper<T> {
+        __fastnbt_int_array: T,
+    }
+    #[derive(Serialize)]
+    struct Bytes(Vec<u8>);
+
+    let expected = Value::IntArray(IntArray::new(vec![0x01020304]));
+    let sequence = Wrapper {
+        __fastnbt_int_array: Some(Bytes(vec![1, 2, 3, 4])),
+    };
+    let tuple = Wrapper {
+        __fastnbt_int_array: (1u8, 2u8, 3u8, 4u8),
+    };
+    assert_eq!(to_value(sequence).unwrap(), expected);
+    assert_eq!(to_value(tuple).unwrap(), expected);
+}
+
+#[test]
 fn no_root_compound() {
     assert_eq!(Ok(Value::Byte(-128)), to_value(-128_i8));
     assert_eq!(Ok(Value::Int(97)), to_value('a'));
