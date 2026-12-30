@@ -29,7 +29,7 @@ use serde::{
 use crate::{
     error::Error,
     parser::{
-        parse_bool, parse_f32, parse_f64, parse_i16, parse_i32, parse_i64, parse_i8, parse_str,
+        parse_bool, parse_f32, parse_f64, parse_i16, parse_i32, parse_i64, parse_i8, parse_str, scalar,
     },
     BYTE_ARRAY_TOKEN, INT_ARRAY_TOKEN, LONG_ARRAY_TOKEN,
 };
@@ -81,19 +81,19 @@ impl<'de> de::Deserializer<'de> for &mut Deserializer<'de> {
         }
 
         // It's important to keep this in the correct order -> precedence rules
-        let (input, value) = if let Ok((input, v)) = parse_f32(self.input) {
+        let (input, value) = if let Some((input, v)) = scalar(parse_f32(self.input)) {
             visitor.visit_f32(v).map(|v| (input, v))
-        } else if let Ok((input, v)) = parse_f64(self.input) {
+        } else if let Some((input, v)) = scalar(parse_f64(self.input)) {
             visitor.visit_f64(v).map(|v| (input, v))
-        } else if let Ok((input, v)) = parse_i8(self.input) {
+        } else if let Some((input, v)) = scalar(parse_i8(self.input)) {
             visitor.visit_i8(v).map(|v| (input, v))
-        } else if let Ok((input, v)) = parse_i16(self.input) {
+        } else if let Some((input, v)) = scalar(parse_i16(self.input)) {
             visitor.visit_i16(v).map(|v| (input, v))
-        } else if let Ok((input, v)) = parse_i64(self.input) {
+        } else if let Some((input, v)) = scalar(parse_i64(self.input)) {
             visitor.visit_i64(v).map(|v| (input, v))
-        } else if let Ok((input, v)) = parse_i32(self.input) {
+        } else if let Some((input, v)) = scalar(parse_i32(self.input)) {
             visitor.visit_i32(v).map(|v| (input, v))
-        } else if let Ok((input, v)) = parse_bool(self.input) {
+        } else if let Some((input, v)) = scalar(parse_bool(self.input)) {
             visitor.visit_bool(v).map(|v| (input, v))
         } else if let Ok((input, v)) = parse_str(self.input) {
             match v {
