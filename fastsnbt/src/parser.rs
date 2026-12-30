@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use nom::{IResult, combinator::{recognize, opt, map_res, map, cut}, sequence::{tuple, delimited, pair}, character::complete::{one_of, char, digit0, alphanumeric1, digit1}, branch::alt, bytes::complete::{tag, is_a, tag_no_case}, multi::many1, error::{ParseError, ErrorKind}};
+use nom::{IResult, combinator::{recognize, opt, map_res, map, cut, peek}, sequence::{tuple, delimited, pair}, character::complete::{one_of, char, digit0, digit1}, branch::alt, bytes::complete::{tag, take_while1, tag_no_case}, error::{ParseError, ErrorKind}};
 
 pub fn parse_str(input: &str) -> IResult<&str, Cow<'_, str>> {
     alt((
@@ -41,11 +41,19 @@ fn parse_escaped<'a, E: ParseError<&'a str>>(surround: char) -> impl FnMut(&'a s
     }
 }
 
+fn simple_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '+')
+}
+
 fn parse_simple_string(input: &str) -> IResult<&str, &str> {
-    recognize(many1(alt((
-        alphanumeric1,
-        is_a("_-.+"),
-    ))))(input)
+    take_while1(simple_char)(input)
+}
+
+// A scalar parser can match a prefix of a longer unquoted string, e.g.
+// "inf" in "infested_stone". Check the boundary before calling a visitor.
+pub(crate) fn scalar<T>(parsed: IResult<&str, T>) -> Option<(&str, T)> {
+    let (rest, value) = parsed.ok()?;
+    (!rest.starts_with(simple_char)).then_some((rest, value))
 }
 
 pub fn parse_bool(input: &str) -> IResult<&str, bool> {
@@ -97,12 +105,14 @@ pub fn parse_f64(input: &str) -> IResult<&str, f64> {
 }
 
 fn float(input: &str) -> IResult<&str, &str> {
-    alt((tag_no_case("inf"), tag_no_case("infinity"), tag_no_case("nan"),
-        tag_no_case("-inf"), tag_no_case("-infinity"),
+    alt((tag_no_case("infinity"), tag_no_case("inf"), tag_no_case("nan"),
+        tag_no_case("-infinity"), tag_no_case("-inf"),
         recognize(alt((
             map(tuple((
                 opt(alt((char('+'), char('-')))),
-                map(tuple((digit1, exp)), |_| ()),
+                digit1,
+                // Leave the suffix in 2f or -3D for the precision-specific parser.
+                alt((exp, peek(recognize(one_of("fFdD"))))),
             )), |_| ()),
             map(tuple((
                 float_num,

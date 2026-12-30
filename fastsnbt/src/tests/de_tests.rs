@@ -51,6 +51,49 @@ fn test_str() {
 }
 
 #[test]
+fn bare_strings_can_start_with_scalar_tokens() {
+    #[derive(Deserialize)]
+    struct Block<'a> {
+        name: &'a str,
+    }
+
+    let block: Block = from_str("{name:infested_deepslate}").unwrap();
+    assert_eq!(block.name, "infested_deepslate");
+    for input in [
+        "Infested",
+        "nanotube",
+        "true_north",
+        "falsehood",
+        "2b2t",
+        "4s-rail",
+        "3l.long",
+        "2d_map",
+        "1.5faster",
+        "64x64",
+        "-infested",
+    ] {
+        let value: &str = from_str(input).unwrap();
+        assert_eq!(value, input);
+        assert_eq!(value.as_ptr(), input.as_ptr());
+    }
+    let names: Vec<&str> = from_str("[infested_stone,1_21,true-blue]").unwrap();
+    assert_eq!(names, ["infested_stone", "1_21", "true-blue"]);
+}
+
+#[test]
+fn complete_scalars_still_have_precedence() {
+    let values: (bool, bool, i8, i16, i32, i64, f32, f64) =
+        from_str("[true,false,2b,4s,64,3L,1.5f,2.0d]").unwrap();
+    assert_eq!(values, (true, false, 2, 4, 64, 3, 1.5, 2.0));
+    let pair: (f32, f64) = from_str("[2f,-3D]").unwrap();
+    assert_eq!(pair, (2.0, -3.0));
+    assert_eq!(from_str::<f64>("infinity").unwrap(), f64::INFINITY);
+    assert_eq!(from_str::<f32>("-InfinityF").unwrap(), f32::NEG_INFINITY);
+    assert!(from_str::<f64>("NaN").unwrap().is_nan());
+    assert!(from_str::<&str>("infested stone").is_err());
+}
+
+#[test]
 fn test_seq() {
     let input = "[1b,2b,3b]";
     let bytes: Vec<u8> = from_str(input).unwrap();
